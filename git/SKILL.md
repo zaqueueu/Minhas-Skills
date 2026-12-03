@@ -291,7 +291,7 @@ o hook continua barrando segredo e blob grande.
 
 - **`worktrees`** — isolamento de trabalho paralelo; esta skill define o
   processo dentro de cada lane.
-- **`release`** — execução de release; esta skill define a convenção de versão.
+- **`lancar-versao`** — execução de release; esta skill define a convenção de versão.
 - **`pr-audit` / `pr-post-audit`** — revisão de PR; esta skill cuida do antes.
 
 ## Fechamento

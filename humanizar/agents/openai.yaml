@@ -1,0 +1,4 @@
+interface:
+  display_name: "Humanizar"
+  short_description: "Faz o texto escrito por IA soar como quem escreveu"
+  default_prompt: "Use $humanizar para reescrever este texto na minha voz sem mudar os fatos."

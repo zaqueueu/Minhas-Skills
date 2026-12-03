@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "humanizar",
+  "description": "Reescreve texto com cara de IA para que soe natural, sem mudar o que ele diz.",
+  "version": "3.0.0",
+  "author": {
+    "name": "blader",
+    "url": "https://github.com/blader"
+  },
+  "homepage": "https://github.com/blader/humanizer",
+  "repository": "https://github.com/blader/humanizer",
+  "license": "MIT",
+  "keywords": ["escrita", "edição", "humanizar", "prosa", "estilo"],
+  "skills": ["./"]
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Auditoria de segurança"
+  short_description: "Audita bases de código atrás de falhas de segurança exploráveis"
+  default_prompt: "Use $auditoria-seguranca para fazer a modelagem de ameaças e auditar este projeto atrás de vulnerabilidades de segurança exploráveis."

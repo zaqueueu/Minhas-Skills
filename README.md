@@ -1,93 +1,92 @@
-# my-skills
+# Minhas Skills
 
-> **These are Fabio Akita's personal skills** — custom-tailored to his
-> machines, subscriptions, and workflow. They are published for reference and
-> inspiration. Treat them as examples of what a skill can look like, then ask
-> your own LLM to write skills for your exact needs. Avoid reusing other
-> people's skills verbatim: they carry someone else's assumptions, paths, and
-> credentials layout.
+Repositório das minhas skills para o Claude Code, todas em português.
 
-Single master repository for my agent skills, shared across every AI agent CLI
-on this machine. Each harness's `skills/` directory stays a **real directory**
-whose entries are symlinks into this repo — so one edit here reaches all of them.
+Cada pasta é uma skill, com um `SKILL.md` dentro. O nome da pasta é o comando:
+a pasta `git/` vira `/git`, a pasta `simplificar/` vira `/simplificar`, e assim
+por diante. Também dá para pedir a tarefa em linguagem comum, sem digitar o
+comando: cada skill descreve os pedidos que a acionam.
 
-## Layout
+## As skills
 
-Flat: one directory per skill, each with a `SKILL.md`.
+| Comando | Para que serve |
+| --- | --- |
+| `/auditoria-seguranca` | Auditoria de segurança: vulnerabilidades, vazamento de segredos, injeção, cadeia de suprimentos |
+| `/git` | Todo o ciclo do Git: commits, branches, push, merge, desfazer versões, GitHub |
+| `/guia-web-moderna` | Boas práticas atuais de HTML, CSS e JS no navegador |
+| `/humanizar` | Reescrever texto que parece escrito por IA |
+| `/lancar-versao` | Cortar e publicar versões: número da versão, changelog, tag, release |
+| `/mapa-do-codigo` | Mapear e documentar um repositório desconhecido |
+| `/melhorar-arquitetura` | Achar oportunidades de refatoração e desacoplamento |
+| `/mergear-dependencias` | Mergear os PRs de atualização de dependências do Dependabot |
+| `/navegador` | Automatizar o navegador: abrir sites, preencher formulários, prints, testes |
+| `/planejar-verificacao` | Planejar como provar que uma mudança funciona |
+| `/pos-refatoracao` | Revisar o código depois de refatorações ou merges |
+| `/refletir` | Analisar sessões passadas e sugerir novas skills e fluxos |
+| `/resolver-auditoria` | Aplicar o que uma auditoria de PR ou issue aprovou e fechar os tickets |
+| `/simplificar` | Simplificar código sem mudar o comportamento |
+| `/worktrees` | Trabalhar em paralelo com Git worktrees isoladas |
 
-## Consumers
+## Como estão ligadas ao Claude Code
 
-| Harness | Skills directory | How it links |
-| --- | --- | --- |
-| Claude Code | `~/.claude/skills` | per-skill symlinks |
-| Codex | `~/.codex/skills` | per-skill symlinks |
-| opencode | `~/.config/opencode/skills` | real dir: per-skill symlinks + opencode-only entries |
-| opencode (checkout) | `~/opencode/.opencode/skills` | per-skill symlinks |
-| Kimi | `~/.kimi-code/skills` | whole-dir symlink → this repo |
-| shared | `~/.agents/skills` | per-skill symlinks |
-| alias | `~/skills` | symlink → `~/.claude/skills` |
+O Claude Code lê as skills em `~/.claude/skills`. Nesta máquina,
+`~/.claude/skills` aponta para `~/.config/opencode/skills`, e lá dentro há uma
+junção (link de pasta do Windows) para cada pasta deste repositório. Por isso,
+qualquer edição feita aqui vale na hora no Claude Code, sem copiar nada.
 
-Per-skill symlinks rather than replacing each `skills/` with one directory
-symlink: the harness directories also hold entries that must **not** live here
-(see below), and per-skill links let those sit alongside untouched.
+## Adicionar uma skill nova
 
-## Deliberately NOT in this repo
+1. Crie a pasta aqui, com um `SKILL.md`. O campo `name:` do `SKILL.md` precisa
+   ser igual ao nome da pasta.
+2. Crie a junção na pasta de skills (no PowerShell):
 
-- **`omarchy`, `diagnose-crash`** — package-owned, symlinked from
-  `/usr/share/omarchy/default/agents/skills/`. Owned by the omarchy package and
-  replaced on update.
-- **`oh-my-opencode-slim`** — opencode-only: the plugin (registered in
-  `~/.claude.json` telemetry aside, it runs solely inside opencode) and its
-  config skill live in `~/.config/opencode/skills/` as a real directory, not
-  shared through `~/.claude/skills`.
-- **`assess-team`, `assess-partners`** — their own git repos, hosted on a
-  private remote. **This repo is public**; assessment methodology, templates
-  and reports must not be published here. The seven `assess-*` skills are
-  nested inside `assess-team/skills/`.
-- **`.system`** — Codex-internal.
-- Vendor bundles: `~/.grok/bundled/skills`, `~/.config/crush/anthropic_skills/`,
-  `~/.gemini/antigravity-cli/builtin/skills`.
+   ```powershell
+   New-Item -ItemType Junction -Path "$HOME\.config\opencode\skills\<nome>" -Target "G:\Meu Drive\Projetos GPT\skills\<nome>"
+   ```
 
-## External components (inventory + update procedure)
+3. Reinicie a sessão do Claude Code para a skill nova carregar.
 
-Third-party skills and plugins installed around this repo. None of them
-auto-update; re-check occasionally.
+Para renomear uma skill, renomeie a pasta com `git mv`, ajuste o `name:` do
+`SKILL.md` e refaça a junção com o nome novo (apague a junção antiga com
+`cmd /c rmdir`, que remove só o link, não a pasta de destino).
 
-| Component | Source | Where it lives | Update procedure |
-| --- | --- | --- | --- |
-| humanizer | [blader/humanizer](https://github.com/blader/humanizer) | vendored in this repo (`humanizer/`) | re-pull upstream, strip `.git`, run `python3 humanizer/scripts/validate-package.py` |
-| simplify | adapted from Addy Osmani's [agent-skills](https://github.com/addyosmani/agent-skills) | this repo (`simplify/`) | one-time adaptation; diff upstream manually when it drifts |
-| codemap, clonedeps | oh-my-opencode-slim heritage | this repo | local forks — no upstream sync |
-| oh-my-opencode-slim | npm `oh-my-opencode-slim` | opencode plugin (`~/.config/opencode/opencode.json`) + config skill in `~/.config/opencode/skills/` | `opencode plugin oh-my-opencode-slim` run from a non-repo dir (it writes local scope otherwise), restart opencode |
-| opencode-openai-codex-auth | npm | opencode plugin | same as above |
-| agent-browser | npm `agent-browser` (mise node global) | CLI + SKILL.md vendored in this repo (`agent-browser/`), symlinked from `~/.config/opencode/skills` | `npm i -g agent-browser@latest`, then copy the package's `skills/agent-browser/SKILL.md` over `agent-browser/SKILL.md` in this repo |
-| Claude Code plugins (clangd-lsp, frontend-design, rust-analyzer-lsp, typescript-lsp) | claude-plugins-official | `~/.claude.json` | `claude plugin update <name>` |
-| Claude synced skills (skill-creator, docs, pdf, …) | claude.ai cloud sync | `~/.claude/skills/synced/` | managed by account sync |
-| omarchy, diagnose-crash | omarchy package | symlinks into `/usr/share/omarchy/default/agents/skills/` | omarchy system updates |
-| Grok / crush / Antigravity bundled skills | ship with the tool | `~/.grok/bundled/skills`, `~/.config/crush/anthropic_skills/`, `~/.gemini/antigravity-cli/builtin/skills` | update the tool |
+## Dependências externas
 
-Last checked 2026-09-17 — humanizer 3.0.0 (up to date), oh-my-opencode-slim
-2.2.21 stable (beta line 3.0.0-beta.13 available), opencode-openai-codex-auth
-4.4.0, agent-browser 0.38.1, all four Claude plugins latest.
+| Skill | Precisa de |
+| --- | --- |
+| `navegador` | O programa `agent-browser`: `npm i -g agent-browser && agent-browser install` |
+| `guia-web-moderna` | Node.js e acesso à rede (baixa o `modern-web-guidance` pelo `npx`) |
+| `mapa-do-codigo` | Node.js (roda `scripts/codemap.mjs`) |
+| `auditoria-seguranca` | `rg` (ripgrep) para o script `security-surface.sh` |
+| `git`, `resolver-auditoria`, `mergear-dependencias`, `lancar-versao` | `git` e o GitHub CLI (`gh`) autenticado |
 
-## Rules
+Os nomes dos programas e pacotes (`agent-browser`, `modern-web-guidance`)
+continuam em inglês porque são os nomes reais deles. O conteúdo que esses
+programas devolvem também vem em inglês; as skills mandam ler normalmente e
+responder em português.
 
-`.gitignore` blocks `.venv/`, `__pycache__/`, binaries (`*.pdf`, images,
-archives), and credential-shaped files (`.env`, `*.key`, `*token*`,
-`*secret*`). Assessment PDFs and anything resembling a key or token must never
-be committed here — the repo is public.
+## Origem
 
-`humanizer` is vendored from <https://github.com/blader/humanizer> with its
-`.git` stripped. Re-pull upstream manually if it needs updating.
+Estas skills partiram do repositório público de skills do Fabio Akita e foram
+traduzidas e adaptadas para português. Algumas têm origem própria:
 
-## Adding a skill
+| Skill | Origem |
+| --- | --- |
+| `humanizar` | [blader/humanizer](https://github.com/blader/humanizer), licença MIT; exemplos e listas de palavras adaptados para português |
+| `simplificar` | Adaptada da skill `code-simplification` de [Addy Osmani](https://github.com/addyosmani/agent-skills) |
+| `navegador` | Ponto de entrada da CLI [agent-browser](https://www.npmjs.com/package/agent-browser) |
+| `auditoria-seguranca` | Modelo de verificação adaptado de [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) (MIT) |
 
-```sh
-mkdir ~/Projects/my-skills/<name>          # add SKILL.md
-for h in ~/.claude/skills ~/.agents/skills ~/.codex/skills ~/opencode/.opencode/skills; do
-  ln -s ~/Projects/my-skills/<name> "$h/<name>"
-done
-```
+A pasta `guia-web-moderna/guides/` guarda os guias de referência da CLI
+`modern-web-guidance` e continua em inglês: são material de consulta para o
+Claude, com exemplos de código, e a própria CLI busca nesse acervo em inglês.
 
-Harnesses read `SKILL.md` at startup, so restart a running agent to pick up a
-newly added skill.
+## Regras
+
+O `.gitignore` bloqueia `.venv/`, `__pycache__/`, binários (`*.pdf`, imagens,
+arquivos compactados) e arquivos com cara de credencial (`.env`, `*.key`,
+`*token*`, `*secret*`). Este repositório é público: nada que pareça chave ou
+token pode entrar aqui.
+
+O `.gitattributes` força quebra de linha LF em todos os arquivos, para que os
+scripts `.sh` funcionem no bash mesmo editados no Windows.

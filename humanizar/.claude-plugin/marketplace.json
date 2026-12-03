@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace-manifest.json",
+  "name": "humanizar",
+  "owner": {
+    "name": "blader",
+    "url": "https://github.com/blader"
+  },
+  "description": "Instala a skill Humanizar como plugin do Claude.",
+  "plugins": [
+    {
+      "name": "humanizar",
+      "source": "./",
+      "description": "Reescreve texto com cara de IA para que soe natural, sem mudar o que ele diz.",
+      "license": "MIT",
+      "keywords": ["escrita", "edição", "humanizar", "prosa", "estilo"]
+    }
+  ]
+}
