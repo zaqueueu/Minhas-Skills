@@ -1,6 +1,45 @@
 # Minhas Skills
 
-Repositório das minhas skills para o Claude Code, todas em português.
+Tudo o que preciso para usar IA num computador novo: minhas skills em português,
+a memória das IAs (ai-memory) e o acesso às memórias dos meus outros computadores
+pelo OneDrive.
+
+## Instalar num computador novo
+
+Antes: instale o Claude Code (ou Codex, ou OpenCode) e abra-o uma vez, entre no
+OneDrive com a minha conta e baixe este repositório para uma pasta definitiva, porque
+as skills ficam ligadas a ela. Depois, na pasta do repositório, rode no PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\instalar.ps1
+```
+
+Não precisa de administrador, e pode rodar de novo sem duplicar nada. Também dá para
+abrir o Claude Code na pasta e pedir "instale tudo". O instalador:
+
+1. liga as skills ao Claude Code, ao Codex e ao OpenCode, sem trocar as que já existem;
+2. baixa o Node.js para a pasta do usuário, se faltar;
+3. instala e configura o ai-memory, se ainda não houver um. O que já existe é mantido;
+4. liga a memória entre computadores e agenda o backup.
+
+Para instalar só as skills, acrescente `-SemMemoria`.
+
+## Memória entre computadores
+
+Cada computador grava só em `OneDrive\Memoria-IA\<COMPUTADOR>` e lê as pastas dos
+outros, então nada é sobrescrito. O backup é um script offline que roda a cada 30
+minutos, quando algo mudou. Ficam as 6 cópias mais recentes e a última de cada um dos
+14 dias mais recentes com backup.
+
+A memória chega à IA sem ninguém pedir: a cada pedido, um gancho (`lembrar`) procura
+conversas relacionadas em todos os computadores e entrega os melhores trechos; ao abrir
+um projeto, a IA recebe o que foi pedido nele por último em outro computador. O
+instalador também liga a captura das respostas da IA, que o ai-memory deixa desligada.
+O Codex pode pedir para aprovar os ganchos novos na primeira vez.
+
+A leitura usa uma cópia local, somente leitura. A busca é por palavras, não por
+significado. As cópias contêm conversas inteiras: a pasta `Memoria-IA` é particular e
+nunca entra neste repositório. Os detalhes de uso estão em `memoria/SKILL.md`.
 
 Cada pasta é uma skill, com um `SKILL.md` dentro. O nome da pasta é o comando:
 a pasta `git/` vira `/git`, a pasta `simplificar/` vira `/simplificar`, e assim
@@ -17,6 +56,7 @@ comando: cada skill descreve os pedidos que a acionam.
 | `/humanizar` | Reescrever texto que parece escrito por IA |
 | `/lancar-versao` | Cortar e publicar versões: número da versão, changelog, tag, release |
 | `/mapa-do-codigo` | Mapear e documentar um repositório desconhecido |
+| `/memoria` | Buscar na memória dos outros computadores e cuidar do backup no OneDrive |
 | `/melhorar-arquitetura` | Achar oportunidades de refatoração e desacoplamento |
 | `/mergear-dependencias` | Mergear os PRs de atualização de dependências do Dependabot |
 | `/navegador` | Automatizar o navegador: abrir sites, preencher formulários, prints, testes |
@@ -29,7 +69,7 @@ comando: cada skill descreve os pedidos que a acionam.
 
 ## Como estão ligadas ao Claude Code
 
-O Claude Code lê as skills em `~/.claude/skills`. Nesta máquina,
+O Claude Code lê as skills em `~/.claude/skills`. No computador principal,
 `~/.claude/skills` aponta para `~/.config/opencode/skills`, e lá dentro há uma
 junção (link de pasta do Windows) para cada pasta deste repositório. Por isso,
 qualquer edição feita aqui vale na hora no Claude Code, sem copiar nada.
@@ -38,7 +78,7 @@ qualquer edição feita aqui vale na hora no Claude Code, sem copiar nada.
 
 1. Crie a pasta aqui, com um `SKILL.md`. O campo `name:` do `SKILL.md` precisa
    ser igual ao nome da pasta.
-2. Crie a junção na pasta de skills (no PowerShell):
+2. Rode o `instalar.ps1 -SemMemoria`, ou crie a junção na mão (no PowerShell):
 
    ```powershell
    New-Item -ItemType Junction -Path "$HOME\.config\opencode\skills\<nome>" -Target "G:\Meu Drive\Projetos GPT\skills\<nome>"
@@ -58,6 +98,7 @@ Para renomear uma skill, renomeie a pasta com `git mv`, ajuste o `name:` do
 | `guia-web-moderna` | Node.js e acesso à rede (baixa o `modern-web-guidance` pelo `npx`) |
 | `mapa-do-codigo` | Node.js (roda `scripts/codemap.mjs`) |
 | `auditoria-seguranca` | `rg` (ripgrep) para o script `security-surface.sh` |
+| `memoria` | Node.js 22.13 ou mais novo, ai-memory e OneDrive (o `instalar.ps1` cuida dos dois primeiros) |
 | `git`, `resolver-auditoria`, `mergear-dependencias`, `lancar-versao` | `git` e o GitHub CLI (`gh`) autenticado |
 
 Os nomes dos programas e pacotes (`agent-browser`, `modern-web-guidance`)
