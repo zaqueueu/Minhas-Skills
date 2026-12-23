@@ -31,6 +31,9 @@ outros, então nada é sobrescrito. O backup é um script offline que roda a cad
 minutos, quando algo mudou. Ficam as 6 cópias mais recentes e a última de cada um dos
 14 dias mais recentes com backup.
 
+Vão junto, em `arquivos\`, as notas do Claude e as conversas completas do Claude, do
+Codex e do OpenCode, sem senhas nem chaves de acesso. Dali nada é apagado.
+
 A memória chega à IA sem ninguém pedir: a cada pedido, um gancho (`lembrar`) procura
 conversas relacionadas em todos os computadores e entrega os melhores trechos; ao abrir
 um projeto, a IA recebe o que foi pedido nele por último em outro computador. O

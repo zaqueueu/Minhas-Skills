@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import readline from 'node:readline';
+import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -121,6 +122,141 @@ function gravar() {
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 }
 
+// ---------- arquivos das IAs: notas e conversas completas ----------
+
+// Só notas e conversas. Senhas e chaves (auth.json, configurações) ficam de fora.
+const ARQUIVOS = [
+  ['claude', '.claude', ['projects', 'plans', 'uploads']],
+  ['codex', '.codex', ['sessions', 'archived_sessions', 'attachments', 'session_index.jsonl']],
+  ['opencode', '.local/share/opencode', ['shell', 'tool-output']],
+];
+const BANCOS = [
+  ['codex', '.codex', ['thread_history_1.sqlite', 'memories_1.sqlite', 'state_5.sqlite', 'goals_1.sqlite']],
+  ['opencode', '.local/share/opencode', ['opencode.db']],
+];
+
+function listarArquivos(caminho) {
+  if (!fs.existsSync(caminho)) return [];
+  if (fs.statSync(caminho).isFile()) return [caminho];
+  return fs.readdirSync(caminho, { withFileTypes: true }).flatMap((e) => {
+    const c = path.join(caminho, e.name);
+    return e.isDirectory() ? listarArquivos(c) : e.isFile() ? [c] : [];
+  });
+}
+
+// Copia só o que mudou e nunca apaga: conversa que a IA limpar daqui continua guardada.
+function copiarSeMudou(origem, destino) {
+  const o = fs.statSync(origem);
+  const d = fs.existsSync(destino) ? fs.statSync(destino) : null;
+  if (d && d.size === o.size && Math.abs(d.mtimeMs - o.mtimeMs) < 2000) return false;
+  fs.mkdirSync(path.dirname(destino), { recursive: true });
+  fs.copyFileSync(origem, `${destino}.tmp`);
+  fs.utimesSync(`${destino}.tmp`, o.atime, o.mtime);
+  fs.renameSync(`${destino}.tmp`, destino);
+  return true;
+}
+
+// Banco em uso não pode ser copiado direto: tira uma cópia inteira, sem as tabelas de contas e senhas.
+function copiarBanco(origem, destino) {
+  const temp = fs.mkdtempSync(path.join(LOCAL, 'temp-'));
+  try {
+    const copia = path.join(temp, 'copia.sqlite');
+    const fonte = new DatabaseSync(origem, { readOnly: true, timeout: 5000 });
+    try { fonte.exec(`vacuum into '${copia.replace(/'/g, "''")}'`); } finally { fonte.close(); }
+    const db = new DatabaseSync(copia, { enableForeignKeyConstraints: false });
+    try {
+      db.exec('pragma secure_delete = on');
+      for (const { name } of db.prepare("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'").all()) {
+        const colunas = db.prepare(`pragma table_info("${name}")`).all().map((c) => c.name);
+        if (/credential|account|^kv$/i.test(name) || colunas.some((c) => /^(access_token|refresh_token|secret|password|api_?key)/i.test(c))) db.exec(`delete from "${name}"`);
+      }
+      db.exec('vacuum');
+      if (db.prepare('pragma quick_check').get().quick_check !== 'ok') throw new Error('a cópia saiu com defeito');
+    } finally { db.close(); }
+    fs.mkdirSync(path.dirname(destino), { recursive: true });
+    fs.writeFileSync(`${destino}.tmp`, gzipSync(fs.readFileSync(copia)));
+    fs.renameSync(`${destino}.tmp`, destino);
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+}
+
+function gravarArquivos() {
+  const casa = os.homedir();
+  const raiz = path.join(pastaComum(), PC, 'arquivos');
+  fs.mkdirSync(LOCAL, { recursive: true });
+  let total = 0; let copiados = 0; const erros = [];
+  const tentar = (nome, fn) => { try { total++; if (fn()) copiados++; } catch (e) { erros.push(`${nome}: ${e.message}`); } };
+  for (const [ia, base, itens] of ARQUIVOS) for (const item of itens) {
+    for (const arq of listarArquivos(path.join(casa, base, item))) {
+      const rel = path.relative(path.join(casa, base), arq);
+      tentar(rel, () => copiarSeMudou(arq, path.join(raiz, ia, rel)));
+    }
+  }
+  const estadoArq = path.join(LOCAL, 'bancos.json');
+  const estado = lerJson(estadoArq) || {};
+  for (const [ia, base, nomes] of BANCOS) for (const nome of nomes) {
+    const arq = path.join(casa, base, nome);
+    if (!fs.existsSync(arq)) continue;
+    tentar(nome, () => {
+      const destino = path.join(raiz, ia, `${nome}.gz`);
+      const marca = [arq, `${arq}-wal`].filter((a) => fs.existsSync(a)).map((a) => { const s = fs.statSync(a); return `${s.size}:${s.mtimeMs}`; }).join('|');
+      if (estado[arq] === marca && fs.existsSync(destino)) return false;
+      copiarBanco(arq, destino);
+      estado[arq] = marca;
+      gravarJson(estadoArq, estado);
+      return true;
+    });
+  }
+  return `Arquivos das IAs: ${total} conferidos, ${copiados} copiados${erros.length ? `, ${erros.length} COM ERRO (${erros.slice(0, 3).join('; ')})` : ''}.`;
+}
+
+// Uma parte com problema não impede a outra.
+function gravarTudo() {
+  let arquivos;
+  try { arquivos = gravarArquivos(); } catch (e) { arquivos = `ERRO nos arquivos das IAs: ${e.message}`; }
+  return `${gravar()}\n${arquivos}`;
+}
+
+// ---------- notas que o Claude escreveu nos outros computadores ----------
+
+function notas({ pc, pasta }) {
+  const raiz = path.join(pasta, 'arquivos', 'claude', 'projects');
+  if (!fs.existsSync(raiz)) return [];
+  return fs.readdirSync(raiz).flatMap((projeto) => {
+    const dir = path.join(raiz, projeto, 'memory');
+    return listarArquivos(dir).filter((a) => a.endsWith('.md')).map((a) => ({
+      pc, projeto, caminho: path.relative(raiz, a).replace(/\\/g, '/'), texto: fs.readFileSync(a, 'utf8'),
+    }));
+  });
+}
+
+function buscarNotas(o, termos, max) {
+  const alvo = termos.map(simples);
+  return notas(o).map((n) => {
+    const t = simples(`${n.caminho} ${n.texto}`);
+    return { ...n, acertos: alvo.filter((p) => t.includes(p)).length };
+  }).filter((n) => n.acertos >= Math.max(1, Math.ceil(alvo.length / 2))).sort((a, b) => b.acertos - a.acertos).slice(0, max)
+    .map((n) => `- [nota ${n.caminho}]\n  ${n.texto.replace(/\s+/g, ' ').slice(0, 300)}`);
+}
+
+function lerNota(o, caminho) {
+  // Só abre o que está na lista: um caminho inventado não sai da pasta das notas.
+  const n = notas(o).find((x) => x.caminho === caminho);
+  return n ? `${o.pc} | nota | ${n.caminho}\n\n${n.texto.slice(0, 40000)}` : 'Nota não encontrada.';
+}
+
+function notasDoProjeto(cwd) {
+  if (!cwd) return [];
+  const cod = (t) => t.replace(/[^A-Za-z0-9]/g, '-').toLowerCase();
+  const base = cwd.replace(/[\\/]\.claude[\\/]worktrees[\\/].*$/, '');
+  return outros().flatMap((o) => {
+    try {
+      const lista = notas(o).filter((n) => { const p = n.projeto.toLowerCase(); return p === cod(base) || p.endsWith(`-${cod(path.basename(base))}`); });
+      if (!lista.length) return [];
+      return [`Notas do Claude sobre este projeto no computador ${o.pc}:\n${lista.map((n) => `### ${n.caminho}\n${n.texto.trim()}`).join('\n\n').slice(0, 6000)}`];
+    } catch { return []; }
+  });
+}
+
 // ---------- ler ----------
 
 function outros() {
@@ -203,6 +339,8 @@ function buscar({ consulta, computador, limite = 10 }) {
   if (!alvo.length) return 'Nenhum outro computador com memória publicada.';
 
   for (const o of alvo) {
+    const achadas = buscarNotas(o, uteis.length ? uteis : todas, max);
+    if (achadas.length) partes.push(`## ${o.pc}: notas do Claude\n${achadas.join('\n')}`);
     const { estado, db } = abrir(o);
     if (!db) { partes.push(`## ${o.pc}\n${estado?.aviso || 'sem cópia pronta'}`); continue; }
     try {
@@ -232,9 +370,10 @@ function buscar({ consulta, computador, limite = 10 }) {
   return partes.join('\n\n');
 }
 
-function lerItem({ computador, tipo, id }) {
+function lerItem({ computador, tipo, id, caminho }) {
   const o = outros().find((x) => x.pc === String(computador || '').toUpperCase());
   if (!o) throw new Error('Computador não encontrado.');
+  if (tipo === 'nota') return lerNota(o, caminho);
   const { estado, db } = abrir(o);
   if (!db) throw new Error(estado?.aviso || 'sem cópia pronta');
   try {
@@ -394,7 +533,7 @@ function contexto(entrada) {
     if (local) fontes.push(local);
     for (const o of outros()) { try { const { db } = abrir(o); if (db) fontes.push({ pc: o.pc, db }); } catch { /* cópia com problema não impede as outras */ } }
     const projeto = nomeProjeto(entrada.cwd);
-    if (inicio) return ultimaSessaoFora(fontes, projeto).join('\n\n');
+    if (inicio) return [...ultimaSessaoFora(fontes, projeto), ...notasDoProjeto(entrada.cwd)].join('\n\n');
 
     const vistosArq = path.join(LOCAL, 'vistos', `${String(entrada.session_id || 'sem').replace(/[^\w-]/g, '')}.json`);
     const vistos = lerJson(vistosArq) || [];
@@ -443,8 +582,8 @@ const FERRAMENTAS = [
     name: 'ler_memoria_outros',
     description: 'Lê por inteiro um item encontrado em buscar_memoria_outros.',
     inputSchema: {
-      type: 'object', required: ['computador', 'tipo', 'id'],
-      properties: { computador: texto('Nome do computador'), tipo: { type: 'string', enum: ['pagina', 'registro'] }, id: { type: 'integer' } },
+      type: 'object', required: ['computador', 'tipo'],
+      properties: { computador: texto('Nome do computador'), tipo: { type: 'string', enum: ['pagina', 'registro', 'nota'] }, id: { type: 'integer', description: 'Para pagina e registro' }, caminho: texto('Para nota: o caminho mostrado na busca') },
     },
     annotations: LEITURA, rodar: lerItem,
   },
@@ -576,7 +715,7 @@ function instalar(semAgendar) {
     fs.copyFileSync(path.join(path.dirname(origem), 'opencode-lembrar.ts'), path.join(LOCAL, 'opencode-lembrar.ts'));
   }
   gravarJson(path.join(LOCAL, 'config.json'), { pasta });
-  const saida = [`Computador: ${PC}`, gravar()];
+  const saida = [`Computador: ${PC}`, gravarTudo()];
 
   const q = (s) => `'${s.replace(/'/g, "''")}'`;
   const ps = [
@@ -607,7 +746,7 @@ function registro(linha) {
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) try {
   if (comando === 'lembrar') gancho();
   else if (comando === 'mcp') mcp();
-  else if (comando === 'gravar') { const r = gravar(); registro(r); console.log(r); }
+  else if (comando === 'gravar') { const r = gravarTudo(); registro(r.replace(/\n/g, ' ')); console.log(r); }
   else if (comando === 'listar') console.log(listar());
   else if (comando === 'buscar') console.log(buscar({ consulta: resto.join(' ') }));
   else if (comando === 'instalar') console.log(instalar(resto.includes('--sem-agendar')));

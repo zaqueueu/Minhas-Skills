@@ -13,12 +13,18 @@ O backup é um script offline agendado no Windows ("Memoria IA - backup"), a cad
 30 minutos, quando algo mudou. Não depende de IA. Não refaça esse trabalho por
 conta própria: só confira quando o usuário pedir ou quando algo parecer errado.
 
+Além da memória do ai-memory, a pasta `arquivos\` de cada computador guarda as notas
+do Claude (`claude\projects\*\memory\*.md`) e as conversas completas do Claude, do
+Codex e do OpenCode. Só entra o que mudou, e nada é apagado de lá. Senhas e chaves
+ficam de fora: os arquivos de login não são copiados e as tabelas de contas dos
+bancos vão vazias.
+
 ## O que já acontece sozinho
 
 - **A cada pedido**, um gancho procura conversas parecidas neste e nos outros
   computadores e entrega até 4 trechos, só quando há relação clara.
 - **Ao abrir um projeto**, a IA recebe os últimos pedidos feitos nele em outro
-  computador.
+  computador e as notas que o Claude escreveu sobre ele lá.
 
 Use esses trechos sem esperar o usuário pedir. Se forem relevantes mas incompletos,
 aprofunde com os passos abaixo **por conta própria**. Não pergunte algo que a memória
@@ -31,7 +37,8 @@ pode responder. Se não tiverem relação com o pedido, ignore sem comentar.
 2. Se não achar, ou se o assunto for de outro computador, use
    `buscar_memoria_outros` (conexão `memoria-outros-pcs`) com **palavras-chave**.
    Essa busca é por palavras, não por significado: se não achar, tente sinônimos.
-3. Abra o item com `ler_memoria_outros` antes de afirmar detalhes.
+3. Abra o item com `ler_memoria_outros` antes de afirmar detalhes. Para uma nota, use
+   `tipo: nota` e o `caminho` mostrado na busca.
 4. Diga de qual computador e de que data veio a informação.
 
 Sem a conexão disponível, use o terminal:
