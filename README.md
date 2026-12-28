@@ -54,6 +54,7 @@ comando: cada skill descreve os pedidos que a acionam.
 | Comando | Para que serve |
 | --- | --- |
 | `/auditoria-seguranca` | Auditoria de segurança: vulnerabilidades, vazamento de segredos, injeção, cadeia de suprimentos |
+| `/delegar` | Passar tarefas volumosas a um modelo gratuito no OpenCode, conferir e medir a economia de tokens |
 | `/git` | Todo o ciclo do Git: commits, branches, push, merge, desfazer versões, GitHub |
 | `/guia-web-moderna` | Boas práticas atuais de HTML, CSS e JS no navegador |
 | `/humanizar` | Reescrever texto que parece escrito por IA |
@@ -101,6 +102,7 @@ Para renomear uma skill, renomeie a pasta com `git mv`, ajuste o `name:` do
 | `guia-web-moderna` | Node.js e acesso à rede (baixa o `modern-web-guidance` pelo `npx`) |
 | `mapa-do-codigo` | Node.js (roda `scripts/codemap.mjs`) |
 | `auditoria-seguranca` | `rg` (ripgrep) para o script `security-surface.sh` |
+| `delegar` | Node.js 22 ou mais novo e o app do OpenCode, com uma conta gratuita ligada (só para o Claude Code) |
 | `memoria` | Node.js 22.13 ou mais novo, ai-memory e OneDrive (o `instalar.ps1` cuida dos dois primeiros) |
 | `git`, `resolver-auditoria`, `mergear-dependencias`, `lancar-versao` | `git` e o GitHub CLI (`gh`) autenticado |
 
