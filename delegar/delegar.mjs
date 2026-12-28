@@ -288,10 +288,15 @@ function limparAntigas() {
   }
 }
 
+function conferirAutorizacao(op) {
+  if (!op.autorizado) recusar("falta a autorização do usuário. Pergunte antes e só use --autorizado se ele disser sim a este envio. Nada foi enviado.");
+}
+
 const COMANDOS = {
   async mandar(op, [instrucao]) {
     conferirLigado();
-    if (!instrucao || !op.arquivos?.length) recusar('uso: mandar --arquivos "src/**/*.js" [--pasta P] [--ler] [--conferir "comando"] "instrução"');
+    conferirAutorizacao(op);
+    if (!instrucao || !op.arquivos?.length) recusar('uso: mandar --autorizado --arquivos "src/**/*.js" [--pasta P] [--ler] [--conferir "comando"] "instrução"');
     const pasta = fs.realpathSync(op.pasta ?? process.cwd());
     if (pasta === fs.realpathSync(os.homedir()) || pasta === path.parse(pasta).root) recusar("escolha a pasta do projeto, não a pasta do usuário nem o disco inteiro.");
     if (op.modelo && !Object.hasOwn(MODELOS, op.modelo)) recusar(`modelo fora da lista. Pago ou com outro destino dos dados, só com o usuário. Lista: ${Object.keys(MODELOS).join(", ")}`);
@@ -307,6 +312,7 @@ const COMANDOS = {
   },
   async devolver(op, [id, problema]) {
     conferirLigado();
+    conferirAutorizacao(op);
     const t = abrir(id);
     if (!problema) recusar("diga o que está errado.");
     if (t.vez > 1) recusar("já foi devolvida uma vez. Agora o Claude assume.");
@@ -355,7 +361,7 @@ try {
     allowPositionals: true,
     options: {
       pasta: { type: "string" }, arquivos: { type: "string", multiple: true }, ler: { type: "boolean" }, conferir: { type: "string" },
-      modelo: { type: "string" }, minutos: { type: "string" }, "liberado-pelo-usuario": { type: "boolean" },
+      modelo: { type: "string" }, minutos: { type: "string" }, "liberado-pelo-usuario": { type: "boolean" }, autorizado: { type: "boolean" },
     },
   });
   fs.mkdirSync(TAREFAS, { recursive: true });
