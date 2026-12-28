@@ -13,8 +13,10 @@ const TAREFAS = path.join(BASE, "tarefas");
 const REGISTRO = path.join(BASE, "registro.jsonl");
 const DESLIGADO = path.join(BASE, "DESLIGADO");
 const COTA = path.join(BASE, "cota-volta-em.txt");
-// Só modelos gratuitos que, na página do OpenCode Zen, não guardam nem treinam com os dados.
-const MODELOS = ["opencode/deepseek-v4.1-flash-free", "opencode/hy4-flash-free", "opencode/mimo-v2.6-flash-free"];
+// Só entram modelos gratuitos cuja página oficial diz, por escrito, que não guardam nem treinam com os dados.
+const FONTE = "https://opencode.ai/docs/zen/, conferida em 28/12/2026";
+const DESTINO = "servidores do OpenCode Zen, nos EUA ou na União Europeia; não guarda nem treina com os dados";
+const MODELOS = { "opencode/deepseek-v4.1-flash-free": DESTINO, "opencode/hy4-flash-free": DESTINO };
 const LIMITE = { arquivos: 100, bytes: 1_000_000, instrucao: 8000, diff: 40, diffAprovado: 15, resposta: 6000 };
 
 const NOME_SECRETO = /(^|[\\/])(\.env(?!\.example$)[^\\/]*|\.npmrc|\.netrc|id_(rsa|ed25519)[^\\/]*|[^\\/]*(credential|secret|senha)[^\\/]*|[^\\/]*\.(key|pem|pfx|p12|kdbx))$/i;
@@ -32,6 +34,7 @@ class Recusa extends Error {}
 const recusar = (m) => { throw new Recusa(m); };
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
 const ler = (f) => (fs.existsSync(f) ? fs.readFileSync(f) : null);
+const eventos = () => (ler(REGISTRO)?.toString("utf8") ?? "").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const registrar = (e) => fs.appendFileSync(REGISTRO, JSON.stringify({ quando: new Date().toISOString(), ...e }) + "\n");
 
 function conferirLigado() {
@@ -160,6 +163,20 @@ function chamar({ copia, modelo, mensagem, sessao, minutos }) {
   });
 }
 
+// Num resumo, cada número precisa estar na linha citada (ou, sem citação, em algum lugar dos arquivos).
+function numerosSemOrigem(t, resposta) {
+  const textos = t.arquivos.map((n) => fs.readFileSync(path.join(t.dir, "base", n), "utf8").split("\n"));
+  const numeros = (s) => s.match(/\d+(?:[.,:]\d+)*/g) ?? [];
+  const problemas = [];
+  for (const item of resposta.split("\n")) {
+    const citadas = [...item.matchAll(/\[([\d\s,;–-]+)\]/g)].flatMap((m) => m[1].split(/[,;]/)).map((c) => c.split(/[–-]/).map(Number)).filter(([a]) => a);
+    const fonte = new Set(textos.flatMap((ls) => (citadas.length ? citadas.flatMap(([a, b = a]) => ls.slice(Math.max(0, a - 3), b + 2)) : ls)).flatMap(numeros));
+    const limpo = item.replace(/\[[\d\s,;–-]+\]/g, "").replace(/^\W*\d+[.)]\s/, "");
+    for (const n of numeros(limpo)) if (!fonte.has(n)) problemas.push(`${n} em "${limpo.trim().slice(0, 80)}"`);
+  }
+  return problemas;
+}
+
 function listar(pasta) {
   return fs.readdirSync(pasta, { recursive: true, withFileTypes: true }).filter((d) => d.isFile())
     .map((d) => path.relative(pasta, path.join(d.parentPath, d.name)));
@@ -202,6 +219,7 @@ async function executar(t, mensagem, modelos) {
   let r, tokens = 0;
   for (const modelo of modelos) {
     t.modelo = modelo;
+    console.log(`envio: ${t.arquivos.length} arquivo(s) para ${modelo} | custo zero | ${MODELOS[modelo]}`);
     r = await chamar({ copia: path.join(t.dir, "copia"), modelo, mensagem, sessao: t.sessao, minutos: t.minutos });
     tokens += r.tokens;
     if (r.custo > 0) r.erros.push(`o modelo ${modelo} cobrou US$ ${r.custo}: pare e avise o usuário`);
@@ -228,11 +246,16 @@ async function executar(t, mensagem, modelos) {
     console.log(`conferência: ${estado}`);
     if (c.status !== 0) console.log(`${c.stdout ?? ""}${c.stderr ?? ""}`.trim().slice(-1500));
   }
+  if (estado === "entregue" && t.ler) {
+    const p = numerosSemOrigem(t, r.textos.at(-1) ?? "");
+    console.log(p.length ? `números que não achei na linha citada: ${p.slice(0, 10).join("; ")}` : "números: todos estão nas linhas citadas. Falta conferir o sentido");
+    if (p.length) estado = "reprovada";
+  } else if (estado === "entregue") console.log("conferência: NÃO FEITA. Sem --conferir, revise as mudanças antes de aceitar");
   // Com o teste aprovado, uma amostra das mudanças basta para o Claude conferir.
   if (Object.keys(t.depois).length) mostrarDiff(t, estado === "aprovada" ? LIMITE.diffAprovado : LIMITE.diff);
   t.estado = estado;
   fs.writeFileSync(path.join(t.dir, "tarefa.json"), JSON.stringify(t, null, 2));
-  registrar({ id: t.id, vez: t.vez, estado, motivo: motivo || undefined, projeto: path.basename(t.pasta), arquivos: t.arquivos.length, mudados: Object.keys(t.depois).length, modelo: t.modelo, tokens, segundos });
+  registrar({ id: t.id, chave: t.chave, vez: t.vez, estado, motivo: motivo || undefined, projeto: path.basename(t.pasta), arquivos: t.arquivos.length, mudados: Object.keys(t.depois).length, modelo: t.modelo, tokens, segundos });
   if (["falhou", "reprovada"].includes(estado)) {
     console.log(t.vez === 1 && t.sessao ? `próximo passo: devolver ${t.id} "<o que está errado>"` : `próximo passo: desfazer ${t.id} se for preciso e o Claude assume`);
     process.exitCode = 1;
@@ -271,14 +294,16 @@ const COMANDOS = {
     if (!instrucao || !op.arquivos?.length) recusar('uso: mandar --arquivos "src/**/*.js" [--pasta P] [--ler] [--conferir "comando"] "instrução"');
     const pasta = fs.realpathSync(op.pasta ?? process.cwd());
     if (pasta === fs.realpathSync(os.homedir()) || pasta === path.parse(pasta).root) recusar("escolha a pasta do projeto, não a pasta do usuário nem o disco inteiro.");
-    if (op.modelo && !/^opencode\/.+-free$/.test(op.modelo)) recusar("só modelos gratuitos do OpenCode (opencode/...-free).");
+    if (op.modelo && !Object.hasOwn(MODELOS, op.modelo)) recusar(`modelo fora da lista. Pago ou com outro destino dos dados, só com o usuário. Lista: ${Object.keys(MODELOS).join(", ")}`);
     if (!op["liberado-pelo-usuario"]) conferirProjeto(pasta, instrucao);
     const arquivos = escolher(pasta, op.arquivos);
+    const chave = sha([pasta, instrucao, ...arquivos].join("\n")).slice(0, 12);
+    if (eventos().some((e) => e.chave === chave && e.vez === 2 && ["falhou", "reprovada"].includes(e.estado))) recusar("esta tarefa já falhou duas vezes. O Claude assume.");
     limparAntigas();
     const id = new Date().toISOString().slice(5, 16).replace(/\D/g, "") + "-" + crypto.randomBytes(2).toString("hex");
-    const t = { id, dir: path.join(TAREFAS, id), pasta, arquivos, ler: !!op.ler, conferir: op.conferir, minutos: Number(op.minutos ?? 4), vez: 1, depois: {} };
+    const t = { id, chave, dir: path.join(TAREFAS, id), pasta, arquivos, ler: !!op.ler, conferir: op.conferir, minutos: Number(op.minutos ?? 4), vez: 1, depois: {} };
     prepararCopia(t);
-    await executar(t, `Tarefa${t.ler ? " (só leitura: não mude arquivos)" : ""}:\n${instrucao}\n\nArquivos:\n${arquivos.map((n) => n.replaceAll("\\", "/")).join("\n")}`, op.modelo ? [op.modelo] : MODELOS);
+    await executar(t, `Tarefa${t.ler ? " (só leitura: não mude arquivos)" : ""}:\n${instrucao}${t.ler ? "\nEm cada item, cite entre colchetes a linha do original que o comprova, assim: [120] ou [120-125]." : ""}\n\nArquivos:\n${arquivos.map((n) => n.replaceAll("\\", "/")).join("\n")}`, op.modelo ? [op.modelo] : Object.keys(MODELOS));
   },
   async devolver(op, [id, problema]) {
     conferirLigado();
@@ -305,9 +330,8 @@ const COMANDOS = {
     console.log(`tarefa ${t.id}: ${nomes.length} arquivo(s) voltaram ao que eram.`);
   },
   medir() {
-    const eventos = (ler(REGISTRO)?.toString("utf8") ?? "").split("\n").filter(Boolean).map((l) => JSON.parse(l));
     const tarefas = new Map();
-    for (const e of eventos) {
+    for (const e of eventos()) {
       const t = tarefas.get(e.id) ?? { tokens: 0, segundos: 0 };
       tarefas.set(e.id, { ...t, ...e, tokens: t.tokens + (e.tokens ?? 0), segundos: t.segundos + (e.segundos ?? 0) });
     }
@@ -317,6 +341,10 @@ const COMANDOS = {
     console.log(`${todas.length} tarefa(s): ${Object.entries(conta).map(([c, n]) => `${n} ${c}`).join(", ") || "nenhuma"}`);
     console.log(`OpenCode: ${soma("tokens").toLocaleString("pt-BR")} tokens, ${soma("segundos")}s, custo zero`);
     todas.slice(-10).forEach((t) => console.log(`${t.id} ${t.estado} | ${t.projeto} | ${t.arquivos} arq. | ${t.tokens} tokens | ${t.segundos}s | ${t.modelo}`));
+  },
+  modelos() {
+    for (const [m, destino] of Object.entries(MODELOS)) console.log(`${m} | custo zero | ${destino}`);
+    console.log(`Fonte: ${FONTE}. Qualquer outro modelo é recusado.`);
   },
   desligar() { fs.writeFileSync(DESLIGADO, ""); console.log("Delegação desligada. O Claude faz tudo."); },
   ligar() { fs.rmSync(DESLIGADO, { force: true }); console.log("Delegação ligada."); },

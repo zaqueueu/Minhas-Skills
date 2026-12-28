@@ -27,6 +27,9 @@ script barra os casos que reconhece, mas quem decide é você. Só use
 
 ## Mandar
 
+Antes, diga ao usuário em uma linha o que vai, o modelo, o custo e para onde os dados vão
+(`modelos` lista isso). Só há modelos gratuitos na lista. Pago ou fora dela, só se o usuário aprovar.
+
 ```bash
 node ~/.claude/skills/delegar/delegar.mjs mandar --pasta "<projeto>" --arquivos "src/**/*.js" --conferir "<comando de teste>" "<instrução>"
 ```
@@ -38,11 +41,12 @@ resultado. O OpenCode não vê esta conversa, não tem terminal e só enxerga os
 ## Conferir
 
 O resultado já volta aplicado na pasta, com um trecho das mudanças e o resultado do
-`--conferir`. Olhe o trecho e o teste; não releia os arquivos inteiros. Num resumo,
-peça a linha de cada item e confira com um só `grep` ou `sed -n` o que importa.
+`--conferir`. Olhe o trecho e o teste; não releia os arquivos inteiros. Sem um teste que pegue
+erro, revise todas as mudanças. Num resumo, o script confere se os números estão nas linhas
+citadas; o sentido é com você: abra com um só `sed -n` as linhas do que for importante.
 
 - Ficou ruim: `devolver <id> "<o que está errado>"`, uma vez só.
-- Falhou de novo: `desfazer <id>` e faça você mesmo.
+- Falhou de novo: `desfazer <id>` e faça você mesmo. Não reescreva o pedido para tentar outra vez.
 - Acabou a cota gratuita (umas 250 chamadas por dia, somando o uso do usuário; uma tarefa gasta
   umas 8): faça você mesmo, sem insistir.
 
