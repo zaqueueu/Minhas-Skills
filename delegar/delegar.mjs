@@ -36,7 +36,7 @@ const registrar = (e) => fs.appendFileSync(REGISTRO, JSON.stringify({ quando: ne
 
 function conferirLigado() {
   if (fs.existsSync(DESLIGADO)) recusar("a delegação está desligada. O Claude faz.");
-  const volta = new Date(ler(COTA)?.toString() ?? 0);
+  const volta = new Date(ler(COTA)?.toString().trim() ?? 0);
   if (volta > new Date()) recusar(`a cota gratuita do OpenCode acabou e volta por volta de ${volta.toLocaleString("pt-BR")}. O Claude faz.`);
 }
 
@@ -122,6 +122,7 @@ function chamar({ copia, modelo, mensagem, sessao, minutos }) {
     const r = { textos: [], erros: [], tokens: 0, custo: 0, sessao };
     const p = spawn(acharOpencode(), [...args, mensagem], { cwd: copia, env: { ...ambiente(), PWD: copia }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     const limite = setTimeout(() => {
+      r.demorou = true;
       r.erros.push(`passou de ${minutos} min`);
       if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(p.pid), "/T", "/F"]); else p.kill("SIGKILL");
     }, minutos * 60_000);
@@ -205,7 +206,7 @@ async function executar(t, mensagem, modelos) {
     tokens += r.tokens;
     if (r.custo > 0) r.erros.push(`o modelo ${modelo} cobrou US$ ${r.custo}: pare e avise o usuário`);
     if (r.cota) fs.writeFileSync(COTA, r.cota.toISOString());
-    if (!r.erros.length || r.custo > 0 || r.cota) break;
+    if (!r.erros.length || r.custo > 0 || r.cota || r.demorou) break;
     console.log(`${modelo} falhou: ${r.erros.join("; ")}`);
     if (!t.sessao) prepararCopia(t);
   }
@@ -239,7 +240,8 @@ async function executar(t, mensagem, modelos) {
 }
 
 function prepararCopia(t) {
-  fs.rmSync(path.join(t.dir, "copia"), { recursive: true, force: true });
+  // O Windows pode segurar a pasta por um instante depois que o OpenCode fecha.
+  fs.rmSync(path.join(t.dir, "copia"), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   for (const sub of ["copia", "antes", "base"]) {
     fs.mkdirSync(path.join(t.dir, sub), { recursive: true });
     for (const n of t.arquivos) {
@@ -259,7 +261,7 @@ function abrir(id) {
 function limparAntigas() {
   for (const id of fs.readdirSync(TAREFAS)) {
     const dir = path.join(TAREFAS, id);
-    if (Date.now() - fs.statSync(dir).mtimeMs > 14 * 86_400_000) fs.rmSync(dir, { recursive: true, force: true });
+    if (Date.now() - fs.statSync(dir).mtimeMs > 14 * 86_400_000) try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* em uso: fica para a próxima */ }
   }
 }
 
