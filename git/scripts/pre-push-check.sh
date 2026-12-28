@@ -2,6 +2,7 @@
 # pre-push-check.sh — hook pre-push: barreiras baratas antes de publicar.
 # Bloqueia push direto em branch protegida, WIP, segredo e blob gigante.
 # Instalação: ./scripts/install-hooks.sh
+# À mão, sem argumentos: confere os commits da branch atual que o remoto não tem.
 # Escape consciente: ALLOW_MAIN_PUSH=1 git push ...
 set -uo pipefail
 
@@ -18,6 +19,15 @@ warn() { printf '  ! %s\n' "$1" >&2; }
 ok() { printf '  ✓ %s\n' "$1" >&2; }
 
 ZERO='0000000000000000000000000000000000000000'
+
+# O Git chama o hook com o remoto como argumento e manda as refs pela entrada.
+# Sem argumento não há quem mande nada: monta a linha aqui, em vez de esperar.
+refs() {
+  if [ "$#" -gt 0 ]; then cat; return; fi
+  local b; b=$(git branch --show-current)
+  printf 'refs/heads/%s %s refs/heads/%s %s\n' "$b" "$(git rev-parse HEAD)" "$b" "$ZERO"
+}
+[ "$#" -gt 0 ] || ALLOW_MAIN_PUSH=1
 
 while read -r LOCAL_REF LOCAL_SHA REMOTE_REF REMOTE_SHA; do
   [ -n "${LOCAL_REF:-}" ] || continue
@@ -69,7 +79,7 @@ while read -r LOCAL_REF LOCAL_SHA REMOTE_REF REMOTE_SHA; do
   fi
 
   [ "$FAIL" -eq 0 ] && ok "verificações locais passaram"
-done
+done < <(refs "$@")
 
 if [ "$FAIL" -gt 0 ]; then
   printf '\nPush bloqueado (%d problema(s)). Rode ./scripts/git-doctor.sh para o diagnóstico completo.\n' "$FAIL" >&2

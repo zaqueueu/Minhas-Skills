@@ -15,8 +15,13 @@ Esta skill assume a coordenação do ciclo de vida do repositório: vínculo com
 GitHub, estratégia de branches, commits, integração, releases, rollback,
 recuperação e higiene.
 
-Ela não decide produto e não substitui revisão humana. Quando o pedido for
-apenas "commite isso", ela commita — sem cerimônia.
+**Ela decide e executa sozinha.** O usuário não quer ser consultado sobre Git:
+não pergunte modo, branch, mensagem, momento de commitar, de dar push ou de
+juntar na `main`. Escolha pelo que está aqui, faça, e conte em uma linha o que
+foi feito. Só pare nos **Gates de confirmação**.
+
+Ela não decide produto. Quando o pedido for apenas "commite isso", ela commita —
+sem cerimônia.
 
 `main` é a fonte da verdade. Histórico publicado é imutável.
 
@@ -30,17 +35,18 @@ git remote -v                        # existe vínculo remoto?
 gh auth status                       # gh instalado e autenticado?
 ```
 
-Depois pergunte **uma vez**, em uma linha, com o estado na mão:
+Escolha o modo pelo estado encontrado, sem perguntar:
 
-> **"Vincular este repositório ao GitHub (backup remoto, PR, CI) ou manter
-> só local?"**
-
-Regras da pergunta:
-
-- **Repo sem remoto** → a pergunta é a acima, com essas duas opções.
-- **Repo com `origin`** → *"Manter o vínculo atual com `<url>` ou trocar?"*
-- **`gh` ausente ou sem login** → informe e ofereça `gh auth login` antes de
-  prometer qualquer coisa de GitHub.
+- **Repo com `origin`** → modo GitHub, no vínculo que já existe.
+- **Repo sem remoto** → crie um repositório **privado** com
+  `scripts/github-link.sh --private --yes`, depois de `scripts/scan-secrets.sh`
+  passar. Nunca público.
+- **Fica local** se o usuário ou o projeto disser que é só local, se for
+  experimento descartável, ou se tiver dados de clientes ou de outras pessoas.
+- **`gh` ausente ou sem login** → siga local e avise no fechamento que falta
+  `gh auth login`, que só o usuário pode fazer.
+- **Repositório de outra pessoa ou de equipe** → siga as regras dele: branch e
+  PR, sem juntar na `main` por conta própria.
 
 ### Os dois modos
 
@@ -48,20 +54,19 @@ Regras da pergunta:
 | --- | --- | --- |
 | Commit | igual | igual |
 | Push | não existe | após cada commit validado |
-| Branch | opcional, curta | obrigatória para PR |
-| Revisão | você revisa o diff | PR + checks |
+| Branch | opcional, curta | curta; obrigatória em equipe |
+| Revisão | você revisa o diff | solo: você revisa o diff; equipe: PR + checks |
 | Backup | só o disco | remoto + reflog do servidor |
 | Release | tag local | tag publicada + release |
 | Rollback | reflog e reset | `revert` + PR de reversão |
 
 Mudar de modo depois é permitido: `scripts/github-link.sh` vincula a qualquer
-momento, e `git remote remove origin` volta ao modo local. Ambos exigem sua
-confirmação.
+momento. Trocar ou remover um `origin` que já existe está nos Gates.
 
 Detalhes de conexão, PR, proteção e release no GitHub em
 `references/github.md`.
 
-**Complete quando:** você sabe em qual modo está e o usuário confirmou.
+**Complete quando:** você sabe em qual modo está.
 
 ## O princípio que decide tudo
 
@@ -149,7 +154,25 @@ bash <skill>/scripts/pre-push-check.sh
 git push -u origin HEAD
 ```
 
+### Quando juntar na `main`
+
+Em projeto solo, assim que a etapa estiver pronta e testada, sem perguntar:
+
+```bash
+git switch main && git pull --ff-only
+git merge --ff-only <branch>      # ou --squash, se a branch tiver commits de WIP
+git push origin main
+```
+
+- Teste falhando, ou parte essencial sem testar → fica na branch, já publicada, e
+  o motivo vai no fechamento.
+- `main` andou e o fast-forward não passa → `git rebase origin/main` na sua
+  branch, teste de novo e junte.
+- Em equipe, abra o PR e pare aí.
+
 ### Fim de sessão
+
+- Nada pronto e testado fica só no PC: commit, push e `main` já foram feitos.
 
 - Árvore limpa, ou `git stash push -m "<motivo>"` documentado.
 - Branch publicada se está no modo GitHub.
@@ -250,7 +273,9 @@ Comandos em `references/hygiene.md`.
 
 ## Gates de confirmação
 
-Peça aprovação explícita, citando o comando e o efeito, antes de:
+Só isto pede aprovação, porque pode perder trabalho, expor o código ou afetar
+outra pessoa. Cite o comando e o efeito. Commit, push normal, criar branch,
+juntar na `main` de projeto solo e criar repositório privado **não** estão aqui.
 
 - `git reset --hard`, `git clean -fd`, `git restore .`
 - `git push --force` / `--force-with-lease` em branch compartilhada
@@ -259,7 +284,8 @@ Peça aprovação explícita, citando o comando e o efeito, antes de:
 - `git filter-repo`, `git filter-branch`, BFG
 - `git reflog expire`, `git gc --aggressive --prune=now`, `git update-ref -d`
 - `git submodule deinit -f`, remoção de worktree sujo
-- **`gh repo create`, `gh repo delete`, transferência de repositório**
+- **Criar repositório público ou tornar um público, `gh repo delete`,
+  transferência de repositório**
 - **`git remote remove` / `git remote set-url`** (mudam o destino do push)
 
 Antes de qualquer um deles:
@@ -276,11 +302,11 @@ dentro do repositório alvo.
 | Script | O que faz |
 | --- | --- |
 | `scripts/git-doctor.sh` | Diagnóstico read-only + estado do vínculo GitHub |
-| `scripts/github-link.sh` | Cria o repo no GitHub e configura `origin` (com aprovação) |
+| `scripts/github-link.sh` | Cria o repo privado no GitHub e configura `origin` (`--yes` não pergunta) |
 | `scripts/big-files.sh` | Maiores blobs do histórico |
 | `scripts/scan-secrets.sh` | Varre arquivos e histórico por credenciais |
 | `scripts/check-commit-msg.sh` | Validador de Conventional Commits (hook) |
-| `scripts/pre-push-check.sh` | Barra push em `main`, WIP, segredo e blob grande (hook) |
+| `scripts/pre-push-check.sh` | Barra WIP, segredo e blob grande; como hook, também push em `main` |
 | `scripts/install-hooks.sh` | Instala os hooks no repo, com backup |
 
 Hooks são opt-in e locais. Nunca rode `install-hooks.sh` sem confirmar. Em
@@ -297,8 +323,9 @@ o hook continua barrando segredo e blob grande.
 ## Fechamento
 
 - Diagnóstico com evidência, não opinião.
-- Modo (local ou GitHub) confirmado pelo usuário.
-- Nenhum trabalho acumulado sem commit.
+- Modo (local ou GitHub) escolhido pelas regras da ativação.
+- Nenhuma pergunta de Git ao usuário fora dos Gates.
+- Nenhum trabalho acumulado sem commit, nem commit pronto sem push.
 - Nenhuma operação destrutiva sem aprovação e sem ponto de retorno.
 - Estado final reportado: branch, sincronização e árvore limpa.
 - Regra durável do projeto registrada em `CONTRIBUTING.md` ou `.gitmessage`,

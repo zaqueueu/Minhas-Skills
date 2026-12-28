@@ -11,6 +11,8 @@ Referência para **Ativação** e para o modo GitHub da `SKILL.md`.
 | Precisa de CI, PR ou release publicada? | sim | GitHub |
 | É experimento descartável, código sensível ou não há conta? | não | Local |
 
+A skill escolhe por esta tabela e não pergunta. O repositório nasce privado.
+
 Modo local não é inferior: `git` funciona completo sem remoto. O que se perde é
 backup e revisão externa.
 
