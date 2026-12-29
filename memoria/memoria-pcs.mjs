@@ -815,8 +815,8 @@ function ligarIA(chave) {
 
 async function guardarChave() {
   const chave = chaveDoOpenCode();
-  const senha = await pedirSenha('Crie uma senha para travar a chave, com pelo menos 10 letras');
-  if (senha.length < 10) throw new Error('Senha curta demais. Use pelo menos 10 letras.');
+  const senha = await pedirSenha('Crie uma senha para travar a chave, com pelo menos 8 caracteres');
+  if (senha.length < 8) throw new Error('Senha curta demais. Use pelo menos 8 caracteres.');
   if (senha !== await pedirSenha('Repita a senha')) throw new Error('As senhas não são iguais.');
   gravarJson(arquivoChave(), travar(chave, senha));
   if (destravar(lerJson(arquivoChave()), senha) !== chave) throw new Error('A chave guardada não confere.');
