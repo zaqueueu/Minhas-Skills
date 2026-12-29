@@ -40,6 +40,14 @@ um projeto, a IA recebe o que foi pedido nele por último em outro computador. O
 instalador também liga a captura das respostas da IA, que o ai-memory deixa desligada.
 O Codex pode pedir para aprovar os ganchos novos na primeira vez.
 
+Uma IA da NVIDIA pode organizar as conversas em páginas. A chave fica no OneDrive,
+travada com senha. Num computador novo, depois do instalador, rode isto numa janela do
+PowerShell, digite a senha e reinicie:
+
+```powershell
+node "$HOME\memoria-pcs\memoria-pcs.mjs" usar-chave
+```
+
 A leitura usa uma cópia local, somente leitura. A busca é por palavras, não por
 significado. As cópias contêm conversas inteiras: a pasta `Memoria-IA` é particular e
 nunca entra neste repositório. Os detalhes de uso estão em `memoria/SKILL.md`.

@@ -60,6 +60,27 @@ node "$HOME\memoria-pcs\memoria-pcs.mjs" listar
 O histórico fica em `$HOME\memoria-pcs\registro.log`. Se `listar` mostrar uma
 cópia antiga de outro computador, ele pode estar desligado ou com o OneDrive parado.
 
+## IA que organiza a memória (NVIDIA)
+
+Com a chave da NVIDIA, o ai-memory transforma cada conversa terminada numa página
+organizada, com decisões, regras e problemas resolvidos. As páginas entram no backup e
+aparecem primeiro na lembrança automática.
+
+A chave fica no OneDrive **travada com senha**, em `Memoria-IA\chave-nvidia.json`, e vale
+para todos os computadores do usuário:
+
+- `guardar-chave`: pega a chave do OpenCode, trava com uma senha nova e liga a IA aqui.
+- `usar-chave`: destrava num computador novo, com a mesma senha.
+
+```powershell
+node "$HOME\memoria-pcs\memoria-pcs.mjs" usar-chave
+```
+
+A senha é **digitada pelo usuário numa janela do PowerShell**. Nunca peça a senha ou a
+chave na conversa, nunca as mostre e nunca as grave em arquivo. Depois, é preciso
+reiniciar o Windows. O texto das conversas passa pelos servidores da NVIDIA, que no plano
+gratuito pode usá-lo: ligue só nos computadores em que o usuário quiser isso.
+
 ## Instalar num computador
 
 Rode o `instalar.ps1` da raiz do repositório das skills (veja o `README.md`).

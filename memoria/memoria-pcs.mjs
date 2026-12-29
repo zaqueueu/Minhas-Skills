@@ -6,10 +6,12 @@
 //   node memoria-pcs.mjs buscar "palavras"  procura na memória dos outros
 //   node memoria-pcs.mjs mcp                conexão somente leitura para as IAs
 //   node memoria-pcs.mjs lembrar            chamado pelas IAs a cada pedido: entrega o que já se sabe
+//   node memoria-pcs.mjs guardar-chave      trava a chave da NVIDIA com senha no OneDrive
+//   node memoria-pcs.mjs usar-chave         destrava a chave neste computador (pede a senha)
 //   node memoria-pcs.mjs instalar           instala neste computador, sem administrador
 import { DatabaseSync } from 'node:sqlite';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import readline from 'node:readline';
 import { gzipSync } from 'node:zlib';
@@ -438,8 +440,16 @@ function lembrancas(fonte, termos, { antesDe, sessao }) {
     from observations_fts join observations o on o.rowid = observations_fts.rowid join projects j on j.id = o.project_id
     where observations_fts match ? and ${DITO} and length(o.body) > 40 and o.created_at < ?
     order by bm25(observations_fts) limit 60`).all(busca, antesDe);
+  // Páginas organizadas pela IA. As automáticas, sem IA, só repetem os pedidos e ficam de fora.
+  const paginas = db.prepare(`
+    select 'p' || p.rowid id, replace(replace(p.path, 'sessions/', ''), '-', '') sessao, 'pagina' kind,
+           p.title || '. ' || p.body body, p.updated_at quando, coalesce(nullif(j.canonical_name, ''), j.name) projeto
+    from pages_fts join pages p on p.rowid = pages_fts.rowid join projects j on j.id = p.project_id
+    where pages_fts match ? and p.is_latest = 1 and p.updated_at < ? and p.path not like '\\_%' escape '\\'
+      and p.path not like '%/manifest.md' and p.body not like '%## Session metadata%'
+    order by bm25(pages_fts) limit 20`).all(busca, antesDe).map((l) => ({ ...l, sessao: l.sessao.replace(/\.md$/, '') }));
   const saida = [];
-  for (const l of linhas) {
+  for (const l of [...paginas, ...linhas]) {
     if (sessao && l.sessao.toLowerCase() === sessao) continue;
     const texto = limparTexto(l.body);
     if (texto.length < 40) continue;
@@ -474,6 +484,7 @@ export function lembrar({ pedido, sessao, projeto, antesDe = Number.MAX_SAFE_INT
   for (const a of achados) {
     // De outro projeto só vale com mais coisas em comum.
     const mesmo = projeto && a.projeto === projeto;
+    if (a.kind === 'pagina') a.nota *= 1.2;
     a.nota *= mesmo ? 1.25 : a.comuns.length > 2 && a.cobre >= 0.45 ? 1 : 0;
   }
   achados.sort((a, b) => b.nota - a.nota);
@@ -541,7 +552,7 @@ function contexto(entrada) {
     if (!itens.length) return '';
     fs.mkdirSync(path.dirname(vistosArq), { recursive: true });
     gravarJson(vistosArq, [...vistos, ...itens.map((i) => i.chave)].slice(-400));
-    return itens.map((i) => `- [${data(i.quando)} | ${i.projeto} | ${i.pc === PC ? 'este computador' : i.pc} | ${i.kind === 'user-prompt' ? 'pedido do usuário' : 'resposta da IA'}] ${i.trecho}`).join('\n');
+    return itens.map((i) => `- [${data(i.quando)} | ${i.projeto} | ${i.pc === PC ? 'este computador' : i.pc} | ${{ 'user-prompt': 'pedido do usuário', pagina: 'página da memória' }[i.kind] || 'resposta da IA'}] ${i.trecho}`).join('\n');
   } finally { for (const f of fontes) f.db.close(); }
 }
 
@@ -730,7 +741,92 @@ function instalar(semAgendar) {
     execFileSync('powershell.exe', ['-NoProfile', '-Command', ps], { stdio: 'pipe', windowsHide: true });
     saida.push('Backup automático: a cada 30 minutos, quando algo mudou.');
   } catch (e) { saida.push(`Backup automático NÃO agendado: ${String(e.stderr || e.message).trim().slice(0, 300)}`); }
-  return [...saida, ...ligarFerramentas(programa), 'Reabra as IAs para a conexão nova aparecer.'].join('\n');
+  const chave = fs.existsSync(arquivoChave()) && !/^llm_provider\s*=/m.test(fs.readFileSync(path.join(DADOS, 'config.toml'), 'utf8'))
+    ? [`Falta ligar a IA que organiza a memória. Numa janela do PowerShell, rode: node "${programa}" usar-chave`] : [];
+  return [...saida, ...ligarFerramentas(programa), ...chave, 'Reabra as IAs para a conexão nova aparecer.'].join('\n');
+}
+
+// ---------- chave da IA que organiza a memória ----------
+
+const IA = { provedor: 'openai-compat', endereco: 'https://integrate.api.nvidia.com/v1', modelo: 'nvidia/nemotron-3.5-lightning-30b-a3b' };
+const arquivoChave = () => path.join(pastaComum(), 'chave-nvidia.json');
+const derivar = (senha, sal) => scryptSync(senha.normalize('NFC'), sal, 32, { N: 2 ** 17, r: 8, p: 1, maxmem: 2 ** 28 });
+
+export function travar(chave, senha) {
+  const sal = randomBytes(16); const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', derivar(senha, sal), iv);
+  const dados = Buffer.concat([c.update(chave, 'utf8'), c.final()]);
+  return Object.fromEntries(Object.entries({ sal, iv, marca: c.getAuthTag(), dados }).map(([k, v]) => [k, v.toString('base64')]));
+}
+
+export function destravar(cofre, senha) {
+  const b = (k) => Buffer.from(cofre[k], 'base64');
+  const d = createDecipheriv('aes-256-gcm', derivar(senha, b('sal')), b('iv'), { authTagLength: 16 });
+  d.setAuthTag(b('marca'));
+  try { return Buffer.concat([d.update(b('dados')), d.final()]).toString('utf8'); } catch { throw new Error('Senha errada.'); }
+}
+
+function pedirSenha(pergunta) {
+  if (!process.stdin.isTTY) throw new Error('A senha precisa ser digitada por você: rode este comando numa janela do PowerShell.');
+  return new Promise((ok, falha) => {
+    process.stdout.write(`${pergunta} (não aparece na tela): `);
+    let senha = '';
+    process.stdin.setRawMode(true).setEncoding('utf8').resume();
+    const fim = (fn) => { process.stdin.setRawMode(false).pause().removeListener('data', ler); process.stdout.write('\n'); fn(); };
+    const ler = (t) => {
+      for (const c of t) {
+        if (c === '\u0003') return fim(() => falha(new Error('Cancelado.')));
+        if (c === '\r' || c === '\n') return fim(() => ok(senha));
+        if (c === '\b' || c === '\u007f') senha = senha.slice(0, -1);
+        else if (c >= ' ') senha += c;
+      }
+    };
+    process.stdin.on('data', ler);
+  });
+}
+
+function chaveDoOpenCode() {
+  const arq = path.join(os.homedir(), '.local', 'share', 'opencode', 'opencode.db');
+  if (!fs.existsSync(arq)) throw new Error('Não achei o OpenCode neste computador.');
+  const db = new DatabaseSync(arq, { readOnly: true });
+  try {
+    const l = db.prepare("select value from credential where integration_id = 'nvidia' and active = 1").get();
+    const chave = l?.value.match(/nvapi-[\w-]+/)?.[0];
+    if (!chave) throw new Error('Não achei a chave da NVIDIA no OpenCode.');
+    return chave;
+  } finally { db.close(); }
+}
+
+export function configurarIA(texto) {
+  const linhas = { llm_provider: IA.provedor, llm_base_url: IA.endereco, llm_model: IA.modelo, llm_compat_strict: true, llm_compat_disable_thinking: true, consolidate_on_session_end: true };
+  let t = texto;
+  for (const k of Object.keys(linhas)) t = t.replace(new RegExp(`^${k}\\s*=.*\\r?\\n`, 'gm'), '');
+  // No começo do arquivo, antes de qualquer [seção].
+  return `${Object.entries(linhas).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join('\n')}\n${t}`;
+}
+
+function ligarIA(chave) {
+  // Pela entrada padrão, para a chave não aparecer na lista de processos.
+  execFileSync('powershell.exe', ['-NoProfile', '-Command', "[Environment]::SetEnvironmentVariable('LLM_API_KEY', [Console]::In.ReadToEnd().Trim(), 'User')"], { input: chave, stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
+  const arq = path.join(DADOS, 'config.toml');
+  comBackup(arq, configurarIA(fs.readFileSync(arq, 'utf8')));
+  return 'A IA da memória está ligada neste computador. Reinicie o Windows para começar a valer.';
+}
+
+async function guardarChave() {
+  const chave = chaveDoOpenCode();
+  const senha = await pedirSenha('Crie uma senha para travar a chave, com pelo menos 10 letras');
+  if (senha.length < 10) throw new Error('Senha curta demais. Use pelo menos 10 letras.');
+  if (senha !== await pedirSenha('Repita a senha')) throw new Error('As senhas não são iguais.');
+  gravarJson(arquivoChave(), travar(chave, senha));
+  if (destravar(lerJson(arquivoChave()), senha) !== chave) throw new Error('A chave guardada não confere.');
+  return `Chave travada em ${arquivoChave()}.\nGuarde a senha: sem ela, só pegando a chave de novo no site da NVIDIA.\n${ligarIA(chave)}`;
+}
+
+async function usarChave() {
+  const cofre = lerJson(arquivoChave());
+  if (!cofre) throw new Error('A chave travada ainda não chegou no OneDrive deste computador.');
+  return ligarIA(destravar(cofre, await pedirSenha('Senha da chave')));
 }
 
 // ---------- entrada ----------
@@ -749,8 +845,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process
   else if (comando === 'gravar') { const r = gravarTudo(); registro(r.replace(/\n/g, ' ')); console.log(r); }
   else if (comando === 'listar') console.log(listar());
   else if (comando === 'buscar') console.log(buscar({ consulta: resto.join(' ') }));
+  else if (comando === 'guardar-chave') console.log(await guardarChave());
+  else if (comando === 'usar-chave') console.log(await usarChave());
   else if (comando === 'instalar') console.log(instalar(resto.includes('--sem-agendar')));
-  else { console.error('Use: gravar | listar | buscar "palavras" | mcp | instalar'); process.exitCode = 2; }
+  else { console.error('Use: gravar | listar | buscar "palavras" | mcp | guardar-chave | usar-chave | instalar'); process.exitCode = 2; }
 } catch (erro) {
   registro(`ERRO ${comando}: ${erro.message}`);
   console.error(`Erro: ${erro.message}`);
