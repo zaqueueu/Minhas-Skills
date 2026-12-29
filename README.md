@@ -42,7 +42,7 @@ O Codex pode pedir para aprovar os ganchos novos na primeira vez.
 
 Uma IA da NVIDIA pode organizar as conversas em páginas. A chave fica no OneDrive,
 travada com senha. Num computador novo, depois do instalador, rode isto numa janela do
-PowerShell, digite a senha e reinicie:
+PowerShell e digite a senha. Já começa a valer, sem reiniciar o Windows:
 
 ```powershell
 node "$HOME\memoria-pcs\memoria-pcs.mjs" usar-chave

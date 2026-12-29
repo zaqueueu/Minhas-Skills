@@ -8,9 +8,10 @@
 //   node memoria-pcs.mjs lembrar            chamado pelas IAs a cada pedido: entrega o que já se sabe
 //   node memoria-pcs.mjs guardar-chave      trava a chave da NVIDIA com senha no OneDrive
 //   node memoria-pcs.mjs usar-chave         destrava a chave neste computador (pede a senha)
+//   node memoria-pcs.mjs reiniciar          reinicia só o servidor da memória, sem reiniciar o Windows
 //   node memoria-pcs.mjs instalar           instala neste computador, sem administrador
 import { DatabaseSync } from 'node:sqlite';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import readline from 'node:readline';
@@ -816,12 +817,39 @@ export function configurarIA(texto) {
   return `${Object.entries(linhas).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join('\n')}\n${t}`;
 }
 
-function ligarIA(chave) {
+const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+async function servidorNoAr() {
+  // Qualquer resposta HTTP serve: sem a senha local ele responde 401, mas está de pé.
+  try { await fetch(SERVIDOR, { signal: AbortSignal.timeout(2000) }); return true; } catch { return false; }
+}
+
+// Reinicia só o servidor da memória. O que as IAs gravarem nesses segundos fica na fila delas.
+async function reiniciar() {
+  const exe = acharAiMemory();
+  const anterior = lerJson(path.join(DADOS, 'service-host.json'));
+  // O vigia primeiro: ele religaria o servidor sem a chave nova.
+  for (const pid of [anterior?.supervisor_pid, anterior?.server_pid]) {
+    if (!Number.isInteger(pid)) continue;
+    // O filtro por nome evita encerrar outro programa que tenha herdado o número.
+    execFileSync('taskkill.exe', ['/F', '/FI', `PID eq ${pid}`, '/FI', 'IMAGENAME eq ai-memory.exe'], { stdio: 'pipe', windowsHide: true });
+  }
+  for (let i = 0; i < 20 && await servidorNoAr(); i++) await espera(250);
+  if (await servidorNoAr()) throw new Error('O servidor antigo da memória não parou. Reinicie o Windows.');
+  const chave = execFileSync('powershell.exe', ['-NoProfile', '-Command', "[Environment]::GetEnvironmentVariable('LLM_API_KEY', 'User')"], { encoding: 'utf8', windowsHide: true }).trim();
+  spawn(exe, ['--data-dir', DADOS, '--config', path.join(DADOS, 'config.toml'), 'service-host'], {
+    detached: true, stdio: 'ignore', windowsHide: true, env: chave ? { ...env, LLM_API_KEY: chave } : env,
+  }).on('error', () => {}).unref();
+  for (let i = 0; i < 60; i++) { if (await servidorNoAr()) return 'O servidor da memória reiniciou e já está valendo.'; await espera(500); }
+  throw new Error('O servidor da memória não voltou em 30 segundos. Reinicie o Windows.');
+}
+
+async function ligarIA(chave) {
   // Pela entrada padrão, para a chave não aparecer na lista de processos.
   execFileSync('powershell.exe', ['-NoProfile', '-Command', "[Environment]::SetEnvironmentVariable('LLM_API_KEY', [Console]::In.ReadToEnd().Trim(), 'User')"], { input: chave, stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
   const arq = path.join(DADOS, 'config.toml');
   comBackup(arq, configurarIA(fs.readFileSync(arq, 'utf8')));
-  return 'A IA da memória está ligada neste computador. Reinicie o Windows para começar a valer.';
+  return `A IA da memória está ligada neste computador.\n${await reiniciar()}`;
 }
 
 async function guardarChave() {
@@ -829,7 +857,7 @@ async function guardarChave() {
   const senha = await criarSenha();
   gravarJson(arquivoChave(), travar(chave, senha));
   if (destravar(lerJson(arquivoChave()), senha) !== chave) throw new Error('A chave guardada não confere.');
-  return `Chave travada em ${arquivoChave()}.\nGuarde a senha: sem ela, só pegando a chave de novo no site da NVIDIA.\n${ligarIA(chave)}`;
+  return `Chave travada em ${arquivoChave()}.\nGuarde a senha: sem ela, só pegando a chave de novo no site da NVIDIA.\n${await ligarIA(chave)}`;
 }
 
 async function usarChave() {
@@ -863,8 +891,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process
   else if (comando === 'buscar') console.log(buscar({ consulta: resto.join(' ') }));
   else if (comando === 'guardar-chave') console.log(await guardarChave());
   else if (comando === 'usar-chave') console.log(await usarChave());
+  else if (comando === 'reiniciar') console.log(await reiniciar());
   else if (comando === 'instalar') console.log(instalar(resto.includes('--sem-agendar')));
-  else { console.error('Use: gravar | listar | buscar "palavras" | mcp | guardar-chave | usar-chave | instalar'); process.exitCode = 2; }
+  else { console.error('Use: gravar | listar | buscar "palavras" | mcp | guardar-chave | usar-chave | reiniciar | instalar'); process.exitCode = 2; }
 } catch (erro) {
   registro(`ERRO ${comando}: ${erro.message}`);
   console.error(`Erro: ${erro.message}`);

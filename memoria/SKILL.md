@@ -77,8 +77,9 @@ node "$HOME\memoria-pcs\memoria-pcs.mjs" usar-chave
 ```
 
 A senha é **digitada pelo usuário numa janela do PowerShell**. Nunca peça a senha ou a
-chave na conversa, nunca as mostre e nunca as grave em arquivo. Depois, é preciso
-reiniciar o Windows. O texto das conversas passa pelos servidores da NVIDIA, que no plano
+chave na conversa, nunca as mostre e nunca as grave em arquivo. O próprio
+comando reinicia o servidor da memória e já começa a valer, sem reiniciar o Windows. Para
+reiniciar só o servidor em outra hora, use `reiniciar`. O texto das conversas passa pelos servidores da NVIDIA, que no plano
 gratuito pode usá-lo: ligue só nos computadores em que o usuário quiser isso.
 
 ## Instalar num computador
