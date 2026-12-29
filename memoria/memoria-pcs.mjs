@@ -89,6 +89,9 @@ function gravar() {
   fs.mkdirSync(minha, { recursive: true });
   fs.mkdirSync(LOCAL, { recursive: true });
   const manifesto = path.join(minha, 'ultimo.json');
+  // Os últimos registros esperam numa fila até a IA terminar; entram na memória antes da cópia.
+  try { execFileSync(acharAiMemory(), ['recover', '--data-dir', DADOS], { stdio: 'pipe', windowsHide: true, timeout: 120_000 }); }
+  catch (e) { registro(`AVISO fila não esvaziada: ${String(e.stderr || e.message).trim().slice(-300)}`); }
   const anterior = lerJson(manifesto);
   const agora = resumo(path.join(DADOS, 'db', 'memory.sqlite'));
   if (anterior?.assinatura === agora.assinatura && fs.existsSync(path.join(minha, anterior.arquivo))) {
