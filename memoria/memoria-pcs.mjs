@@ -769,7 +769,7 @@ export function destravar(cofre, senha) {
 function pedirSenha(pergunta) {
   if (!process.stdin.isTTY) throw new Error('A senha precisa ser digitada por você: rode este comando numa janela do PowerShell.');
   return new Promise((ok, falha) => {
-    process.stdout.write(`${pergunta} (não aparece na tela): `);
+    process.stdout.write(`${pergunta}: `);
     let senha = '';
     process.stdin.setRawMode(true).setEncoding('utf8').resume();
     const fim = (fn) => { process.stdin.setRawMode(false).pause().removeListener('data', ler); process.stdout.write('\n'); fn(); };
@@ -777,12 +777,23 @@ function pedirSenha(pergunta) {
       for (const c of t) {
         if (c === '\u0003') return fim(() => falha(new Error('Cancelado.')));
         if (c === '\r' || c === '\n') return fim(() => ok(senha));
-        if (c === '\b' || c === '\u007f') senha = senha.slice(0, -1);
-        else if (c >= ' ') senha += c;
+        if (c === '\b' || c === '\u007f') {
+          if (senha) { senha = senha.slice(0, -1); process.stdout.write('\b \b'); }
+        } else if (c >= ' ') { senha += c; process.stdout.write('*'); }
       }
     };
     process.stdin.on('data', ler);
   });
+}
+
+// Errou? Pergunta de novo: se o comando fechasse, a próxima tentativa apareceria na tela.
+export async function criarSenha() {
+  for (;;) {
+    const senha = await pedirSenha('Crie uma senha com pelo menos 8 caracteres');
+    if (senha.length < 8) { console.log(`Foram só ${senha.length} caracteres. Tente de novo.`); continue; }
+    if (senha === await pedirSenha('Digite a mesma senha outra vez')) return senha;
+    console.log('As duas não ficaram iguais. Comece de novo.');
+  }
 }
 
 function chaveDoOpenCode() {
@@ -815,9 +826,7 @@ function ligarIA(chave) {
 
 async function guardarChave() {
   const chave = chaveDoOpenCode();
-  const senha = await pedirSenha('Crie uma senha para travar a chave, com pelo menos 8 caracteres');
-  if (senha.length < 8) throw new Error('Senha curta demais. Use pelo menos 8 caracteres.');
-  if (senha !== await pedirSenha('Repita a senha')) throw new Error('As senhas não são iguais.');
+  const senha = await criarSenha();
   gravarJson(arquivoChave(), travar(chave, senha));
   if (destravar(lerJson(arquivoChave()), senha) !== chave) throw new Error('A chave guardada não confere.');
   return `Chave travada em ${arquivoChave()}.\nGuarde a senha: sem ela, só pegando a chave de novo no site da NVIDIA.\n${ligarIA(chave)}`;
@@ -826,7 +835,14 @@ async function guardarChave() {
 async function usarChave() {
   const cofre = lerJson(arquivoChave());
   if (!cofre) throw new Error('A chave travada ainda não chegou no OneDrive deste computador.');
-  return ligarIA(destravar(cofre, await pedirSenha('Senha da chave')));
+  for (;;) {
+    let chave;
+    try { chave = destravar(cofre, await pedirSenha('Senha da chave')); } catch (e) {
+      if (e.message !== 'Senha errada.') throw e;
+      console.log('Senha errada. Tente de novo, ou aperte Ctrl+C para sair.'); continue;
+    }
+    return ligarIA(chave);
+  }
 }
 
 // ---------- entrada ----------
