@@ -810,9 +810,12 @@ function chaveDoOpenCode() {
 }
 
 export function configurarIA(texto) {
-  const linhas = { llm_provider: IA.provedor, llm_base_url: IA.endereco, llm_model: IA.modelo, llm_compat_strict: true, llm_compat_disable_thinking: true, consolidate_on_session_end: true };
+  // Formato rígido desligado: com ele, este modelo às vezes escreve linhas em branco até estourar o limite.
+  const linhas = { llm_provider: IA.provedor, llm_base_url: IA.endereco, llm_model: IA.modelo, llm_compat_strict: false, llm_compat_disable_thinking: true, consolidate_on_session_end: true };
   let t = texto;
   for (const k of Object.keys(linhas)) t = t.replace(new RegExp(`^${k}\\s*=.*\\r?\\n`, 'gm'), '');
+  // Uma página usa menos de 2 mil tokens; o limite menor corta cedo uma resposta que disparou.
+  t = t.replace(/^(\[consolidation\]\r?\n(?:(?!\[).*\r?\n)*?max_output_tokens\s*=\s*)32000/m, '$18000');
   // No começo do arquivo, antes de qualquer [seção].
   return `${Object.entries(linhas).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join('\n')}\n${t}`;
 }
