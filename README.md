@@ -7,8 +7,9 @@ pelo OneDrive.
 ## Instalar num computador novo
 
 Antes: instale o Claude Code (ou Codex, ou OpenCode) e abra-o uma vez, entre no
-OneDrive com a minha conta e baixe este repositório para uma pasta definitiva, porque
-as skills ficam ligadas a ela. Depois, na pasta do repositório, rode no PowerShell:
+OneDrive com a minha conta e baixe este repositório com `git clone` (não como ZIP, que
+não atualiza) para uma pasta definitiva, porque as skills ficam ligadas a ela. Depois,
+na pasta do repositório, rode no PowerShell:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\instalar.ps1
@@ -23,6 +24,17 @@ abrir o Claude Code na pasta e pedir "instale tudo". O instalador:
 4. liga a memória entre computadores e agenda o backup.
 
 Para instalar só as skills, acrescente `-SemMemoria`.
+
+## Manter as skills iguais em todos os computadores
+
+Peça "atualiza minhas skills" ou use `/atualizar-skills`. Ao sair de um computador, ela
+envia o que mudou para o GitHub; ao chegar no outro, recebe tudo e refaz os links.
+
+No computador que ainda não tem essa skill, rode uma vez na pasta do repositório:
+
+```powershell
+git pull --ff-only; powershell -ExecutionPolicy Bypass -File .\instalar.ps1 -SemMemoria
+```
 
 ## Memória entre computadores
 
@@ -61,6 +73,7 @@ comando: cada skill descreve os pedidos que a acionam.
 
 | Comando | Para que serve |
 | --- | --- |
+| `/atualizar-skills` | Deixar as skills iguais em todos os computadores, pelo GitHub |
 | `/auditoria-seguranca` | Auditoria de segurança: vulnerabilidades, vazamento de segredos, injeção, cadeia de suprimentos |
 | `/delegar` | Passar tarefas volumosas a um modelo gratuito no OpenCode, conferir e medir a economia de tokens |
 | `/git` | Todo o ciclo do Git: commits, branches, push, merge, desfazer versões, GitHub |
@@ -99,8 +112,7 @@ qualquer edição feita aqui vale na hora no Claude Code, sem copiar nada.
 3. Reinicie a sessão do Claude Code para a skill nova carregar.
 
 Para renomear uma skill, renomeie a pasta com `git mv`, ajuste o `name:` do
-`SKILL.md` e refaça a junção com o nome novo (apague a junção antiga com
-`cmd /c rmdir`, que remove só o link, não a pasta de destino).
+`SKILL.md` e rode o `instalar.ps1 -SemMemoria`: ele cria o link novo e tira o antigo.
 
 ## Dependências externas
 
@@ -112,6 +124,7 @@ Para renomear uma skill, renomeie a pasta com `git mv`, ajuste o `name:` do
 | `auditoria-seguranca` | `rg` (ripgrep) para o script `security-surface.sh` |
 | `delegar` | Node.js 22 ou mais novo e o app do OpenCode, com uma conta gratuita ligada (só para o Claude Code) |
 | `memoria` | Node.js 22.13 ou mais novo, ai-memory e OneDrive (o `instalar.ps1` cuida dos dois primeiros) |
+| `atualizar-skills` | `git` e acesso ao GitHub |
 | `git`, `resolver-auditoria`, `mergear-dependencias`, `lancar-versao` | `git` e o GitHub CLI (`gh`) autenticado |
 
 Os nomes dos programas e pacotes (`agent-browser`, `modern-web-guidance`)

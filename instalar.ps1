@@ -50,13 +50,25 @@ $Destinos = @("$Casa\.claude\skills")
 if (Test-Path "$Casa\.config\opencode") { $Destinos += "$Casa\.config\opencode\skills" }
 if (Test-Path "$Casa\.codex") { $Destinos += "$Casa\.codex\skills" }
 $Skills = Get-ChildItem $PSScriptRoot -Directory | Where-Object { Test-Path "$($_.FullName)\SKILL.md" }
+function Link-Morto($Item) { $Item.LinkType -and -not (Test-Path "$($Item.FullName)\SKILL.md") }
 foreach ($D in $Destinos) {
     New-Item -ItemType Directory -Force $D | Out-Null
+    # Skill renomeada ou apagada no projeto: tira só o link, nunca a pasta de destino.
+    foreach ($Item in @(Get-ChildItem $D -Force)) {
+        if ((Link-Morto $Item) -and "$($Item.Target)".StartsWith("$PSScriptRoot\", 'OrdinalIgnoreCase')) {
+            [IO.Directory]::Delete($Item.FullName)
+            Write-Host "  ${D}: saiu $($Item.Name)"
+        }
+    }
     $Novas = 0
     foreach ($S in $Skills) {
         $Link = Join-Path $D $S.Name
-        # Nunca troca o que já existe: pode ser uma skill de outra origem.
-        if (Get-Item $Link -Force -ErrorAction SilentlyContinue) { continue }
+        # Nunca troca o que já existe: pode ser uma skill de outra origem. Só refaz link quebrado.
+        $Atual = Get-Item $Link -Force -ErrorAction SilentlyContinue
+        if ($Atual) {
+            if (-not (Link-Morto $Atual)) { continue }
+            [IO.Directory]::Delete($Link)
+        }
         New-Item -ItemType Junction -Path $Link -Target $S.FullName | Out-Null
         $Novas++
     }
