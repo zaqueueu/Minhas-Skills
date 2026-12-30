@@ -1,6 +1,6 @@
 ---
 name: memoria
-description: Consulta e mantém a memória das IAs entre os computadores do usuário. Use quando a resposta puder estar numa conversa feita em outro computador, quando o usuário perguntar o que foi feito, decidido ou combinado e a memória daqui não tiver, ou quando pedir para verificar, forçar, instalar ou restaurar o backup da memória no OneDrive. Aciona com pedidos como "o que eu fiz no outro computador?", "lembra daquela conversa?", "busca na memória", "o backup da memória está funcionando?", "liga a memória neste PC", "restaurar a memória".
+description: Consulta e mantém a memória das IAs entre os computadores do usuário. Use SEMPRE, por conta própria, antes de responder sobre projetos, computadores, decisões ou conversas antigas do usuário quando a resposta não estiver na conversa atual, inclusive em pedidos por voz. Use também quando a resposta puder estar em outro computador, ou quando pedir para verificar, forçar, instalar ou restaurar o backup da memória no OneDrive. Aciona com pedidos como "o que eu fiz no outro computador?", "lembra daquela conversa?", "busca na memória", "o backup da memória está funcionando?", "liga a memória neste PC", "restaurar a memória".
 ---
 
 # Memória entre computadores
@@ -23,6 +23,8 @@ bancos vão vazias.
 
 - **A cada pedido**, um gancho procura conversas parecidas neste e nos outros
   computadores e entrega até 4 trechos, só quando há relação clara.
+- **No começo de toda conversa**, a IA recebe a regra de procurar na memória antes de
+  responder, de perguntar ou de dizer que não sabe. Vale também para pedidos por voz.
 - **Ao abrir um projeto**, a IA recebe os últimos pedidos feitos nele em outro
   computador e as notas que o Claude escreveu sobre ele lá.
 
