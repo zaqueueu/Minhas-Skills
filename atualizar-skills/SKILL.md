@@ -33,8 +33,8 @@ Só se o script terminar com `FALTA ENVIAR`. Trabalhe na pasta mostrada em `Past
    ou renomeada também precisa estar na tabela do `README.md`.
 3. Faça o commit seguindo a skill `git`, só com os arquivos das skills.
 4. Antes do push, rode `bash git/scripts/pre-push-check.sh`.
-5. Se o usuário pediu para enviar ou sincronizar, faça o push. Se pediu só para receber,
-   mostre o que falta e pergunte.
+5. Se a verificação passar, faça o push sem perguntar e conte o que foi enviado. Se ela
+   acusar algo, ou o diff tiver dado que não pode ficar público, não envie e avise.
 6. Rode o script de novo. Só está pronto quando ele disser `Tudo igual ao GitHub`.
 
 ## Quando ele parar
